@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: "Rubik", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Lilita One", "Rubik", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --fw-bg: #160b1f;
+  --fw-header: #1f102c;
+  --fw-surface: #27153a;
+  --fw-surface-2: #341d4b;
+  --fw-well: #10071a;
+  --fw-border: #4a2b66;
+  --fw-accent-gradient: linear-gradient(135deg, #2563eb 0%, #7c3aed 52%, #d946ef 100%);
+  --fw-accent-solid: #7c3aed;
+  --fw-accent-light: #c084fc;
+  --fw-accent-border: #8b5cf6;
+  --fw-accent-glow: rgba(124, 58, 237, 0.22);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--fw-bg);
+    color: #e4e4e7;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bg-fw-gradient {
+    background-image: var(--fw-accent-gradient);
+    color: #ffffff;
+  }
+
+  .bg-fw-gradient:hover {
+    filter: brightness(1.12);
+  }
+
+  .text-fw-gradient {
+    background-image: var(--fw-accent-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .text-fw-accent {
+    color: var(--fw-accent-light);
+  }
+
+  .border-fw-accent {
+    border-color: var(--fw-accent-border);
+  }
+
+  .focus-fw-accent:focus {
+    border-color: var(--fw-accent-border);
+    outline: none;
+  }
+
+  .hover-border-fw-accent:hover {
+    border-color: var(--fw-accent-border);
+  }
+
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background-color: #342c61;
+    border-radius: 3px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: #4c408b;
+  }
+}
+
+header { border-bottom: 0 !important; }
+header::after {
+  content: ""; position: absolute; inset: auto 0 -4px; height: 4px;
+  background: linear-gradient(90deg, #c24b99 0 25%, #00e5ff 0 50%, #12fa05 0 75%, #f9393f 0);
+}
+body { background-image: radial-gradient(90% 420px at 50% 0, #3a1a55, transparent); background-repeat: no-repeat; }
+.font-display { letter-spacing: .02em; font-weight: 400 !important; }
+h1.font-display { font-size: clamp(2.5rem, 6vw, 4rem); line-height: 1; text-shadow: 0 4px 0 #000; }
+.rounded-md { border-radius: .7rem; }
+.rounded-lg { border-radius: 1.1rem; }
+a.group.aspect-video { border: 3px solid var(--fw-border); box-shadow: 0 5px 0 #000; transition: transform .12s, border-color .12s; }
+a.group.aspect-video:hover, a.group.aspect-video:focus-visible { transform: translateY(-4px) rotate(-.6deg); border-color: var(--fw-accent-light); }
+button.bg-fw-gradient, a.bg-fw-gradient { box-shadow: 0 4px 0 #000; }
+button.bg-fw-gradient:active, a.bg-fw-gradient:active { transform: translateY(3px); box-shadow: 0 1px 0 #000; }
+:focus-visible { outline: 2px solid var(--fw-accent-light); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+html.bk {
+  --fw-bg: #000 !important; --fw-header: #000 !important; --fw-surface: #0d0d0d !important;
+  --fw-surface-2: #1a1a1a !important; --fw-well: #000 !important; --fw-border: #f4f4f4 !important;
+  --fw-accent-gradient: linear-gradient(#e8323c, #e8323c) !important;
+  --fw-accent-solid: #e8323c !important; --fw-accent-light: #ff9db8 !important; --fw-accent-border: #ff9db8 !important;
+}
+.bk body { background-image: none; }
+.bk header::after { background: #e8323c; }
+.bk .rounded-lg { border-radius: 1.6rem .7rem; }
+.bk h1.font-display { text-shadow: 3px 3px 0 #e8323c; }
+.bk img[src="/assets/logo.png"] { content: url("/assets/bk/sit.png"); }
+.bk body::after {
+  content: ""; position: fixed; right: 12px; bottom: 0; width: clamp(80px, 14vw, 180px); aspect-ratio: 2 / 3;
+  background: url("/assets/bk/sit.png") bottom / contain no-repeat; pointer-events: none; z-index: 30;
+}
+.bk footer::before { content: ""; display: block; height: 90px; background: url("/assets/bk/box.png") center / contain no-repeat; }
+@media (min-width:640px){ .bk footer { padding-right: 190px; } }
