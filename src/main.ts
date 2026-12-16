@@ -25,59 +25,14 @@ import { UserProfile } from "./lib/types";
 import { escapeHtml } from "./lib/ui";
 import { initAntiCheat } from "./lib/anticheat";
 
-const DEMO_ADMIN_STORAGE_KEY = "fw_demo_admin_active";
-
-export const DEMO_ADMIN_USER = {
-  uid: "example-admin",
-  email: "admin@funkinweb.demo",
-  displayName: "Example Admin",
-  emailVerified: true,
-  photoURL: "",
-  isDemoAdmin: true,
-  reload: async () => {},
-  getIdToken: async () => null,
-};
-
-export const DEMO_ADMIN_PROFILE: UserProfile = {
-  userId: "example-admin",
-  username: "Example Admin",
-  avatarUrl: "",
-  aboutMe:
-    "Built-in example administrator account with full Admin Panel access.",
-  roles: ["owner"],
-  permissions: [
-    "admin",
-    "warn_users",
-    "timeout_users",
-    "ban_users",
-    "verify_mods",
-    "auto_verify",
-    "edit_mods",
-    "delete_mods",
-    "manage_roles",
-    "verify_users",
-    "manage_contacts",
-  ],
-  status: "active",
-  emailVerified: true,
-  role: "owner",
-  createdAt: new Date().toISOString(),
-};
-
 export let allRoles: any[] = [];
 
 initAntiCheat();
 initSavedCloak();
 initRolesListener();
 
-export let currentUser: any =
-  localStorage.getItem(DEMO_ADMIN_STORAGE_KEY) === "1"
-    ? DEMO_ADMIN_USER
-    : null;
-export let currentProfile: UserProfile | null =
-  localStorage.getItem(DEMO_ADMIN_STORAGE_KEY) === "1"
-    ? { ...DEMO_ADMIN_PROFILE }
-    : null;
+export let currentUser: any = null;
+export let currentProfile: UserProfile | null = null;
 let profileChannel: ReturnType<typeof supabase.channel> | null = null;
 
 const navAuthContainer = document.getElementById("nav-auth-container")!;
@@ -246,10 +201,7 @@ export function hasPermission(
   requiredPerm: string,
   targetProfile: UserProfile | null = currentProfile,
 ) {
-  if (
-    currentUser?.email === "dominumnetwork@gmail.com" ||
-    currentUser?.isDemoAdmin
-  ) {
+  if (currentUser?.email === "dominumnetwork@gmail.com") {
     return true;
   }
   if (!targetProfile || !targetProfile.permissions) return false;
@@ -461,15 +413,6 @@ btnGoogleLogin.addEventListener("click", async () => {
   }
 });
 
-document.getElementById("btn-demo-admin-login")?.addEventListener("click", () => {
-  localStorage.setItem(DEMO_ADMIN_STORAGE_KEY, "1");
-  currentUser = DEMO_ADMIN_USER;
-  currentProfile = { ...DEMO_ADMIN_PROFILE };
-  closeAuthModal();
-  updateNav();
-  handleRoute();
-});
-
 function updateNav() {
   const hash = window.location.hash || "#/";
   const isAdminOrMod = currentProfile
@@ -555,15 +498,7 @@ function updateNav() {
     `;
 
     document.getElementById("btn-logout")?.addEventListener("click", () => {
-      localStorage.removeItem(DEMO_ADMIN_STORAGE_KEY);
-      if (currentUser?.isDemoAdmin) {
-        currentUser = null;
-        currentProfile = null;
-        updateNav();
-        handleRoute();
-      } else {
-        logout();
-      }
+      logout();
     });
   } else {
     navAuthContainer.innerHTML = `
@@ -631,18 +566,9 @@ onAuthStateChanged(auth, async (user) => {
     profileChannel = null;
   }
 
-  if (!user && localStorage.getItem(DEMO_ADMIN_STORAGE_KEY) === "1") {
-    currentUser = DEMO_ADMIN_USER;
-    currentProfile = { ...DEMO_ADMIN_PROFILE };
-    updateNav();
-    handleRoute();
-    return;
-  }
-
   currentUser = user;
 
   if (user) {
-    localStorage.removeItem(DEMO_ADMIN_STORAGE_KEY);
     try {
       let { data: existing, error: fetchErr } = await supabase
         .from("users")
