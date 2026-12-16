@@ -1,0 +1,253 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return request.auth.token.email_verified == true; }
+    
+    function hasPerm(perm) {
+      let isOwnerEmail = request.auth.token.get('email', '') == 'dominumnetwork@gmail.com';
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return isOwnerEmail || (userDoc != null && (userDoc.data.get('permissions', []).hasAny(['admin']) || userDoc.data.get('permissions', []).hasAny([perm])));
+    }
+
+    function isOwner() { return request.auth.token.get('email', '') == 'dominumnetwork@gmail.com'; }
+    function isAdmin() { return hasPerm('admin'); }
+    function isMod() { return hasPerm('warn_users') || hasPerm('timeout_users') || hasPerm('ban_users') || hasPerm('delete_mods') || hasPerm('edit_mods') || isAdmin(); }
+    function isTrial() { return isMod(); }
+
+    function isTargetOwner(targetUserId) {
+      let isSelfOwner = targetUserId == request.auth.uid && request.auth.token.get('email', '') == 'dominumnetwork@gmail.com';
+      let targetDoc = get(/databases/$(database)/documents/users/$(targetUserId));
+      let isDocOwner = targetDoc != null && targetDoc.data.get('roles', []).hasAny(['owner']); // fallback or ignore
+      return isSelfOwner || isDocOwner;
+    }
+
+
+    function isBanned() {
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return userDoc != null && (
+        userDoc.data.get('status', 'active') == 'terminated' || 
+        (userDoc.data.get('status', 'active') == 'banned' && userDoc.data.get('banUntil', 0) > request.time.toMillis())
+      );
+    }
+    
+    function isTimedOut() {
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return userDoc != null && userDoc.data.get('timeoutUntil', 0) > request.time.toMillis();
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['userId', 'username', 'createdAt', 'updatedAt']) 
+             && data.userId is string && data.userId == request.auth.uid 
+             && data.username is string && data.username.size() >= 1 && data.username.size() <= 50
+             && data.createdAt is timestamp
+             && data.updatedAt is timestamp
+             && data.get('avatarUrl', '') is string
+             && data.get('status', 'active') is string
+             && data.get('banReason', '') is string
+             && data.get('banUntil', 0) is number
+             && data.get('timeoutUntil', 0) is number
+             && (data.get('aboutMe', '') is string) && data.get('aboutMe', '').size() <= 1000
+             && (data.get('roles', []) is list)
+             && (data.get('permissions', []) is list)
+             && (data.get('displayRole', '') is string)
+             && (data.get('connections', []) is list) && data.get('connections', []).size() <= 20
+             && (data.get('warningsList', []) is list)
+             && data.get('warnings', 0) is number
+             && (data.get('unreadWarning', null) == null || data.get('unreadWarning', null) is string)
+             && (data.get('unreadAlert', null) == null || data.get('unreadAlert', null) is string)
+             && data.get('favoritedMods', []) is list
+             && data.get('favoritedMods', []).size() <= 5000;
+    }
+
+    match /users/{userId} {
+      allow get: if true; 
+      allow list: if isMod() || hasPerm('manage_roles') || hasPerm('verify_users') || isAdmin(); 
+      
+      allow create: if isSignedIn() && isValidId(userId) && userId == request.auth.uid
+                    && isValidUserProfile(incoming()) 
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time;
+                    
+      allow update: if isSignedIn() && (
+                      (userId == request.auth.uid && !isBanned() && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatarUrl', 'aboutMe', 'displayRole', 'connections', 'unreadWarning', 'unreadAlert', 'favoritedMods', 'updatedAt']) && (!incoming().diff(existing()).affectedKeys().hasAny(['unreadWarning']) || !('unreadWarning' in incoming())) && (!incoming().diff(existing()).affectedKeys().hasAny(['unreadAlert']) || !('unreadAlert' in incoming())))
+                      ||
+                      (
+                        !isTargetOwner(userId) && (
+                          (hasPerm('timeout_users') && incoming().diff(existing()).affectedKeys().hasOnly(['timeoutUntil', 'updatedAt']))
+                          ||
+                          (hasPerm('warn_users') && incoming().diff(existing()).affectedKeys().hasOnly(['warnings', 'warningsList', 'unreadWarning', 'unreadAlert', 'updatedAt']))
+                          ||
+                          (hasPerm('ban_users') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'banReason', 'banUntil', 'updatedAt']))
+                          ||
+                          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'banReason', 'banUntil', 'timeoutUntil', 'warnings', 'warningsList', 'unreadWarning', 'unreadAlert', 'roles', 'permissions', 'displayRole', 'updatedAt']))
+                        )
+                      )
+                      ||
+                      (isOwner() && incoming().diff(existing()).affectedKeys().hasAny(['status', 'banReason', 'banUntil', 'timeoutUntil', 'warnings', 'warningsList', 'unreadWarning', 'unreadAlert', 'roles', 'permissions', 'displayRole', 'aboutMe', 'connections', 'updatedAt', 'username', 'avatarUrl']))
+                    )
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().userId == existing().userId
+                    && incoming().updatedAt == request.time;
+                    
+      allow delete: if isAdmin(); 
+    }
+
+    function isValidMod(data) {
+      return data.keys().hasAll(['title', 'uploaderId', 'uploaderName', 'createdAt', 'updatedAt'])
+             && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+             && data.uploaderId is string
+             && data.uploaderName is string && data.uploaderName.size() <= 50
+             && data.get('description', '') is string && data.get('description', '').size() <= 5000
+             && data.get('embedUrl', '') is string && data.get('embedUrl', '').size() <= 1000
+             && data.get('downloadUrl', '') is string && data.get('downloadUrl', '').size() <= 1000
+             && data.get('coverImageUrl', '') is string && data.get('coverImageUrl', '').size() <= 500000
+             && data.get('backgroundImageUrl', '') is string && data.get('backgroundImageUrl', '').size() <= 500000
+             && data.get('htmlCode', '') is string && data.get('htmlCode', '').size() <= 800000
+             && data.get('screenshots', []) is list 
+             && data.get('screenshots', []).size() <= 10
+             && data.get('verified', false) is bool
+             && data.get('likes', 0) is number
+             && data.get('dislikes', 0) is number
+             && data.get('plays', 0) is number
+             && data.get('favorites', 0) is number
+             && data.get('likedBy', []) is list
+             && data.get('likedBy', []).size() <= 50000
+             && data.get('dislikedBy', []) is list
+             && data.get('dislikedBy', []).size() <= 50000
+             && data.get('favoritedBy', []) is list
+             && data.get('favoritedBy', []).size() <= 50000
+             && data.createdAt is timestamp
+             && data.updatedAt is timestamp;
+    }
+
+    match /mods/{modId} {
+      allow read: if true;
+      
+      allow create: if isSignedIn() && isVerified() && !isBanned() && isValidId(modId)
+                    && isValidMod(incoming())
+                    && incoming().uploaderId == request.auth.uid
+                    && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time
+                    && (incoming().get('verified', false) == false || hasPerm('auto_verify') || hasPerm('verify_mods') || isAdmin());
+                    
+      allow update: if isSignedIn() && isVerified()
+                    && isValidMod(incoming())
+                    && (
+                        (existing().uploaderId == request.auth.uid && !isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'embedUrl', 'htmlCode', 'downloadUrl', 'coverImageUrl', 'backgroundImageUrl', 'screenshots', 'verified', 'updatedAt']) && (incoming().get('verified', existing().get('verified', false)) == existing().get('verified', false) || hasPerm('verify_mods')))
+                        ||
+                        ((isAdmin() || hasPerm('edit_mods')) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'embedUrl', 'htmlCode', 'downloadUrl', 'coverImageUrl', 'backgroundImageUrl', 'screenshots', 'verified', 'updatedAt', 'likes', 'dislikes', 'plays', 'favorites', 'likedBy', 'dislikedBy', 'favoritedBy']))
+                        ||
+                        (incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'dislikes', 'plays', 'favorites', 'likedBy', 'dislikedBy', 'favoritedBy', 'updatedAt']))
+                        ||
+                        (hasPerm('verify_mods') && incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'updatedAt']))
+                    )
+                    && incoming().uploaderId == existing().uploaderId
+                    && incoming().createdAt == existing().createdAt
+                    && incoming().updatedAt == request.time;
+                    
+      allow delete: if isSignedIn() && isVerified() && (existing().uploaderId == request.auth.uid || hasPerm('delete_mods') || isAdmin());
+      
+      function isValidComment(data) {
+        return data.keys().hasAll(['modId', 'userId', 'username', 'text', 'createdAt'])
+               && data.modId is string 
+               && data.userId is string && data.userId == request.auth.uid
+               && data.username is string && data.username.size() <= 50
+               && (data.get('avatarUrl', '') == null || data.get('avatarUrl', '') is string)
+               && (data.get('role', 'member') == null || data.get('role', 'member') is string)
+               && (data.get('customRoleName', '') == null || data.get('customRoleName', '') is string)
+               && data.text is string && data.text.size() > 0 && data.text.size() <= 2000
+               && data.createdAt is timestamp
+               && (data.get('replyToId', null) == null || data.get('replyToId', null) is string)
+               && (data.get('editedAt', null) == null || data.get('editedAt', null) is timestamp)
+               && (data.get('reactions', {}) is map);
+      }
+      
+      match /comments/{commentId} {
+        allow read: if true; 
+        
+        allow create: if isSignedIn() && isVerified() && !isBanned() && !isTimedOut() && isValidId(commentId)
+                      && isValidComment(incoming())
+                      && incoming().modId == modId
+                      && exists(/databases/$(database)/documents/mods/$(modId))
+                      && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+                      && incoming().createdAt == request.time;
+                      
+        allow update: if isSignedIn() && isVerified() && !isBanned()
+                      && (
+                        (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt']) && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 2000 && incoming().editedAt == request.time)
+                        ||
+                        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt']) && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 2000)
+                        ||
+                        (!isTimedOut() && incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) && incoming().get('reactions', {}) is map)
+                      )
+                      && incoming().userId == existing().userId
+                      && incoming().modId == existing().modId
+                      && incoming().createdAt == existing().createdAt;
+                      
+        allow delete: if isSignedIn() && isVerified() && (existing().userId == request.auth.uid || isMod());
+      }
+    }
+
+    match /generalComments/{commentId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isVerified() && !isBanned() && !isTimedOut() && isValidId(commentId)
+                    && incoming().keys().hasAll(['userId', 'username', 'text', 'createdAt'])
+                    && incoming().userId is string && incoming().userId == request.auth.uid
+                    && incoming().username is string && incoming().username.size() <= 50
+                    && (incoming().get('avatarUrl', '') == null || incoming().get('avatarUrl', '') is string)
+                    && (incoming().get('role', 'member') == null || incoming().get('role', 'member') is string)
+                    && (incoming().get('customRoleName', '') == null || incoming().get('customRoleName', '') is string)
+                    && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 2000
+                    && incoming().createdAt is timestamp
+                    && (incoming().get('replyToId', null) == null || incoming().get('replyToId', null) is string)
+                    && (incoming().get('editedAt', null) == null || incoming().get('editedAt', null) is timestamp)
+                    && (incoming().get('reactions', {}) is map)
+                    && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+                    && incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isVerified() && !isBanned()
+                    && (
+                      (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt']) && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 2000 && incoming().editedAt == request.time)
+                      ||
+                      (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt']) && incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 2000)
+                      ||
+                      (!isTimedOut() && incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) && incoming().get('reactions', {}) is map)
+                    )
+                    && incoming().userId == existing().userId
+                    && incoming().createdAt == existing().createdAt;
+      
+      allow delete: if isSignedIn() && isVerified() && (existing().userId == request.auth.uid || isMod());
+    }
+
+    match /custom_roles/{roleId} {
+      allow read: if true;
+      allow create: if (hasPerm('manage_roles') || isAdmin())
+                    && (!('admin' in incoming().get('permissions', [])) || isOwner())
+                    && (incoming().get('ownerOnly', false) == false || isOwner());
+      allow update: if (hasPerm('manage_roles') || isAdmin())
+                    && (existing().get('ownerOnly', false) == false || isOwner())
+                    && (!('admin' in incoming().get('permissions', [])) || isOwner() || ('admin' in existing().get('permissions', [])))
+                    && (incoming().get('ownerOnly', false) == existing().get('ownerOnly', false) || isOwner());
+      allow delete: if (hasPerm('manage_roles') || isAdmin())
+                    && (existing().get('ownerOnly', false) == false || isOwner());
+    }
+    
+    match /contacts/{contactId} {
+      allow create: if isSignedIn();
+      allow read, update, delete: if hasPerm('manage_contacts') || isAdmin();
+    }
+    match /system/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User customization data including username and profile picture.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "createdAt": { "type": "number", "description": "Timestamp" },
+        "updatedAt": { "type": "number", "description": "Timestamp" }
+      },
+      "required": ["userId", "username", "createdAt", "updatedAt"]
+    },
+    "Mod": {
+      "title": "Mod",
+      "description": "An FNF mod uploaded by a user.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "uploaderId": { "type": "string" },
+        "uploaderName": { "type": "string" },
+        "embedUrl": { "type": "string" },
+        "htmlCode": { "type": "string" },
+        "downloadUrl": { "type": "string" },
+        "coverImageUrl": { "type": "string" },
+        "backgroundImageUrl": { "type": "string" },
+        "screenshots": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["title", "uploaderId", "uploaderName", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "A comment left on a mod.",
+      "type": "object",
+      "properties": {
+        "modId": { "type": "string" },
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["modId", "userId", "username", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Stores user profile customization."
+    },
+    "/mods/{modId}": {
+      "schema": { "$ref": "#/entities/Mod" },
+      "description": "Stores FNF mods and their metadata."
+    },
+    "/mods/{modId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Comments belonging to a specific mod."
+    }
+  }
+}
