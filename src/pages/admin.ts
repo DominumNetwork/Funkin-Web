@@ -45,9 +45,7 @@ export function renderAdmin(container: HTMLElement) {
     return;
   }
 
-  const isOwner =
-    currentUser?.email === "dominumnetwork@gmail.com" ||
-    Boolean(currentUser?.isDemoAdmin);
+  const isOwner = currentUser?.email === "dominumnetwork@gmail.com";
   const isAdmin = hasPermission("admin");
 
   let activeTab: AdminTab = "users";
@@ -64,7 +62,6 @@ export function renderAdmin(container: HTMLElement) {
         <div class="text-xs font-mono text-zinc-400">
           Signed in as <span class="text-white font-semibold">${escapeHtml(currentProfile.username)}</span>
           ${isOwner ? '<span class="ml-2 px-1.5 py-0.5 rounded bg-violet-600/20 border border-violet-500/40 text-fw-accent font-bold uppercase">Owner</span>' : ""}
-          ${currentUser?.isDemoAdmin ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 font-bold uppercase">Example Account</span>' : ""}
         </div>
       </div>
 
