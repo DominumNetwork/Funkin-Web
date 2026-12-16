@@ -22,13 +22,10 @@ export function renderProfile(container: HTMLElement) {
     return;
   }
 
-  const isDemo = Boolean(currentUser.isDemoAdmin);
-  const mfaUser = isDemo ? null : multiFactor(currentUser);
-  const isSmsEnrolled = mfaUser
-    ? mfaUser.enrolledFactors.some(
-        (f) => f.factorId === PhoneMultiFactorGenerator.FACTOR_ID,
-      )
-    : false;
+  const mfaUser = multiFactor(currentUser);
+  const isSmsEnrolled = mfaUser.enrolledFactors.some(
+    (f) => f.factorId === PhoneMultiFactorGenerator.FACTOR_ID,
+  );
 
   const username = currentProfile?.username || "";
   const avatarUrl = currentProfile?.avatarUrl || "";
@@ -232,7 +229,6 @@ export function renderProfile(container: HTMLElement) {
   });
 
   document.getElementById("btn-disable-sms")?.addEventListener("click", async () => {
-    if (!mfaUser) return;
     showModal(
       "Disable SMS",
       "Are you sure you want to disable SMS Verification?",
@@ -255,15 +251,10 @@ export function renderProfile(container: HTMLElement) {
   });
 
   document.getElementById("btn-enable-sms")?.addEventListener("click", () => {
-    if (!mfaUser) {
-      showModal("Unavailable", "SMS MFA is not available for the built-in example account.");
-      return;
-    }
     document.getElementById("mfa-setup-container")?.classList.remove("hidden");
   });
 
   document.getElementById("btn-send-mfa-code")?.addEventListener("click", async () => {
-    if (!mfaUser) return;
     const pInput = document.getElementById("mfa-phone-input") as HTMLInputElement;
     const phone = pInput.value.trim();
     if (!phone) {
@@ -289,7 +280,6 @@ export function renderProfile(container: HTMLElement) {
   });
 
   document.getElementById("btn-verify-mfa-code")?.addEventListener("click", async () => {
-    if (!mfaUser) return;
     const cInput = document.getElementById("mfa-code-input") as HTMLInputElement;
     const code = cInput.value.trim();
     if (!code || !mfaVerificationId) return;
